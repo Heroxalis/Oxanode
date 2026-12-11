@@ -33,3 +33,22 @@ async def get_latest_metrics(
         )
 
     return snapshot
+
+@router.get("/status")
+async def get_metrics_status(
+    request: Request,
+    _: bool = Depends(require_admin),
+):
+    metrics_service = getattr(
+        request.app.state,
+        "metrics_service",
+        None,
+    )
+    
+    if metrics_service is None:
+        raise HTTPException(
+            status_code=status.HTTOP_503_SERVICE_UNAVAILABLE,
+            detail="Metrics service is unavailable.",
+        )
+        
+    return metrics_service.get_status()

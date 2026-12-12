@@ -13,38 +13,78 @@ import {
     Zap,
 } from "lucide-react";
 
+import { useMetrics } from "@/features/dashboard/hooks/use-metrics";
+
 type OverviewProps = {
     onNavigate: (page: string) => void;
 };
 
-const stats = [
-    {
-        label: "CPU Usage",
-        value: "—",
-        unit: "Waiting for runner",
-        icon: Cpu,
-    },
-    {
-        label: "Memory",
-        value: "—",
-        unit: "Waiting for runner",
-        icon: Activity,
-    },
-    {
-        label: "Storage",
-        value: "—",
-        unit: "Waiting for runner",
-        icon: HardDrive,
-    },
-    {
-        label: "Applications",
-        value: "0",
-        unit: "No applications registered",
-        icon: AppWindow,
-    },
-];
+function formatBytes(bytes: number): string {
+    if (!Number.isFinite(bytes) || bytes < 0) return "—";
+
+    const units = ["B", "KB", "GB", "TB"];
+    let value = bytes;
+    let unitIndex = 0;
+
+    while (value >= 1024 && unitIndex < units.length - 1) {
+        value /= 1024;
+        unitIndex++;
+    }
+
+    return `${value.toFixed(1)} ${units[unitIndex]}`;
+}
+
+function formatUptime(seconds: number): string {
+    if (!Number.isFinite(seconds) || seconds < 0) return "—";
+
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor((seconds % 86400) / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+
+    return `${days}d ${hours}h ${minutes}m`;
+}
 
 export default function Overview({ onNavigate }: OverviewProps) {
+    const { metrics, status, loading, error } = useMetrics();
+
+    const system = metrics?.system;
+    const connected = status?.running === true &&
+        status?.healthy === true &&
+        status?.stale === false;
+
+    const stats = [
+        {
+            label: "CPU Usage",
+            value: system ? `${system.cpu.usage_percent.toFixed(1)}%` : "—",
+            unit: system
+                ? `${system.cpu.logical_cores} logical cores`
+                : "Waiting for metrics",
+            icon: Cpu,
+        },
+        {
+            label: "Memory",
+            value: system ? `${system.memory.usage_percent.toFixed(1)}%` : "—",
+            unit: system
+                ? `${formatBytes(system.memory.used_bytes)} / ${formatBytes(system.memory.total_bytes)}`
+                : "Waiting for metrics",
+            icon: Activity,
+        },
+        {
+            label: "Storage",
+            value: system ? `${system.disk.usage_percent.toFixed(1)}%` : "—",
+            unit: system
+                ? `${formatBytes(system.disk.used_bytes)} / ${formatBytes(system.disk.total_bytes)}`
+                : "Waiting for metrics",
+            icon: HardDrive,
+        },
+        {
+            label: "Applications",
+            value: "0",
+            unit: "No applications registered",
+            icon: AppWindow,
+        },
+    ];
+
     return (
         <>
             <div className="ox-page-heading">
@@ -73,14 +113,24 @@ export default function Overview({ onNavigate }: OverviewProps) {
                     <ShieldCheck size={20} />
                 </div>
                 <div className="ox-notice-content">
-                    <strong>Waiting for Oxanode Runner</strong>
+                    <strong>
+                        {connected
+                            ? "Oxanode Runner Connected"
+                            : loading
+                                ? "Connecting to Oxanode Runner"
+                                : "Oxanode Runner Unavailable"}
+                    </strong>
                     <p>
-                        The dashboard is ready, but no host runner is connected.
-                        System metrics and application information will appear
-                        once a runner is configured.
+                        {connected
+                            ? `Your host is reporting live system metrics. Uptime: ${formatUptime(system?.uptime_seconds ?? 0)}.`
+                            : error
+                                ? error
+                                : "Waiting for a healthy connection to the Management API and Host Runner."}
                     </p>
                 </div>
-                <span className="ox-notice-badge">NOT CONNECTED</span>
+                <span className="ox-notice-badge">
+                    {connected ? "CONNECTED" : loading ? "CONNECTING" : "DISCONNECTED"}
+                </span>
             </div>
 
             <section className="ox-section">
@@ -91,7 +141,9 @@ export default function Overview({ onNavigate }: OverviewProps) {
                             Live resource utilization from your host machine.
                         </p>
                     </div>
-                    <span className="ox-muted-label">NO DATA</span>
+                    <span className="ox-muted-label">
+                        {connected ? "LIVE METRICS" : "NO DATA"}
+                    </span>
                 </div>
 
                 <div className="ox-stats-grid">
@@ -164,9 +216,11 @@ export default function Overview({ onNavigate }: OverviewProps) {
                             </div>
                             <div className="ox-status-row-info">
                                 <strong>Host runner</strong>
-                                <span>Not connected</span>
+                                <span>
+                                    {connected ? "Collecting metrics" : "Unavailable"}
+                                </span>
                             </div>
-                            <span className="ox-status-dot offline" />
+                            <span className={`ox-status-dot ${connected ? "online" : "offline"}`} />
                         </div>
 
                         <div className="ox-status-row">
@@ -186,9 +240,13 @@ export default function Overview({ onNavigate }: OverviewProps) {
                             </div>
                             <div className="ox-status-row-info">
                                 <strong>Management API</strong>
-                                <span>Not configured</span>
+                                <span>
+                                    {status?.running
+                                        ? "Running"
+                                        : "Unavailable"}
+                                </span>
                             </div>
-                            <span className="ox-status-dot pending" />
+                            <span className={`ox-status-dot ${status?.running ? "online" : "offline"}`} />
                         </div>
                     </div>
                 </section>

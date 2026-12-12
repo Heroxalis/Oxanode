@@ -22,7 +22,7 @@ type OverviewProps = {
 function formatBytes(bytes: number): string {
     if (!Number.isFinite(bytes) || bytes < 0) return "—";
 
-    const units = ["B", "KB", "GB", "TB"];
+    const units = ["B", "KiB", "MiB", "GiB", "TiB"];
     let value = bytes;
     let unitIndex = 0;
 
@@ -31,7 +31,7 @@ function formatBytes(bytes: number): string {
         unitIndex++;
     }
 
-    return `${value.toFixed(1)} ${units[unitIndex]}`;
+    return `${value.toFixed(2)} ${units[unitIndex]}`;
 }
 
 function formatUptime(seconds: number): string {

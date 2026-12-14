@@ -19,6 +19,12 @@ class ProcessRunner(ProcessAdapter):
         self._records: dict[str, ProcessRecord] = {}
         self._log_handles: dict[str, tuple] = {}
         self._lock = threading.RLock()
+        self._stop_requested: set[str] = set()
+        
+    def application_ids(self) -> tuple[str, ...]:
+        """Return IDs of all processes managed by this runner."""
+        with self._lock:
+            return tuple(self._processes.keys())
 
     def start(self, spec: ProcessLaunchSpec) -> ProcessRecord:
         with self._lock:
@@ -132,6 +138,7 @@ class ProcessRunner(ProcessAdapter):
                 self._records[spec.application_id] = record
                 return record
 
+            self._stop_requested.discard(spec.application_id)
             self._processes[spec.application_id] = process
             self._log_handles[spec.application_id] = (
                 stdout_handle,
@@ -174,6 +181,7 @@ class ProcessRunner(ProcessAdapter):
             if process.poll() is not None:
                 return self._refresh_record(application_id)
 
+            self._stop_requested.add(application_id)
             record = self._records[application_id]
 
             self._records[application_id] = ProcessRecord(
@@ -244,12 +252,15 @@ class ProcessRunner(ProcessAdapter):
             return record
 
         exit_code = process.returncode
+        intentional_stop = application_id in self._stop_requested
 
         status = (
             ApplicationStatus.STOPPED
-            if exit_code == 0
+            if intentional_stop
             else ApplicationStatus.CRASHED
         )
+
+        self._stop_requested.discard(application_id)
 
         self._close_logs(application_id)
 

@@ -32,3 +32,5 @@ class ProcessRecord:
     stdout_path: str | None = None
     stderr_path: str | None = None
     error_message: str | None = None
+    process_created_at: float | None = None
+    process_executable: str | None = None

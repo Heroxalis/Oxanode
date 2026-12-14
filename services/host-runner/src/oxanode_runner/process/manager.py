@@ -94,11 +94,8 @@ class ProcessManager:
             if record.pid > 0:
                 changes["last_started_at"] = record.started_at
 
-            self.registry.update(
-                spec.application_id,
-                **changes,
-            )
-
+            self._sync_registry(record)
+            
             return record
 
     def stop(
@@ -275,6 +272,9 @@ class ProcessManager:
                 else None
             ),
             "error_message": record.error_message,
+            "process_created_at": record.process_created_at,
+            "process_executable": record.process_executable,
+            "process_working_directory": record.working_directory,
         }
 
         if record.started_at:

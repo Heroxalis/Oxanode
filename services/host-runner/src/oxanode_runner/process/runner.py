@@ -4,6 +4,7 @@ import os
 import signal
 import subprocess
 import threading
+import psutil
 
 from datetime import datetime, timezone
 from pathlib import Path
@@ -114,6 +115,21 @@ class ProcessRunner(ProcessAdapter):
                     popen_options["start_new_session"] = True
 
                 process = subprocess.Popen(**popen_options)
+                process_info = psutil.Process(process.pid)
+
+                try:
+                    process_created_at = process_info.create_time()
+                except psutil.Error as exc:
+                    process.terminate()
+                    process.wait(timeout=5)
+                    raise RuntimeError(
+                        "Unable to capture process creation time."
+                    ) from exc
+
+                try:
+                    process_executable = process_info.exe()
+                except psutil.Error:
+                    process_executable = None
 
             except (OSError, ValueError) as exc:
                 if stdout_handle:
@@ -155,6 +171,8 @@ class ProcessRunner(ProcessAdapter):
                 started_at=started_at,
                 stdout_path=str(stdout_path),
                 stderr_path=str(stderr_path),
+                process_created_at=process_created_at,
+                process_executable=process_executable
             )
 
             self._records[spec.application_id] = record
@@ -276,6 +294,8 @@ class ProcessRunner(ProcessAdapter):
             exit_code=exit_code,
             stdout_path=record.stdout_path,
             stderr_path=record.stderr_path,
+            process_created_at=record.process_created_at,
+            process_executable=record.process_executable,
         )
 
         self._records[application_id] = updated

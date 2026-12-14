@@ -47,6 +47,9 @@ class ApplicationRegistry:
         "pid",
         "last_started_at",
         "error_message",
+        "process_created_at",
+        "process_executable",
+        "process_working_directory",
     }
 
     def __init__(self, db_path: str | Path | None = None):
@@ -63,6 +66,7 @@ class ApplicationRegistry:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
 
         self.initialize()
+        self._migrate_process_identity()
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -113,6 +117,10 @@ class ApplicationRegistry:
                     last_started_at TEXT,
 
                     error_message TEXT,
+                    
+                    process_created_at REAL,
+                    process_executable TEXT,
+                    process_working_directory TEXT,
 
                     CHECK (port IS NULL OR port BETWEEN 1 AND 65535),
                     CHECK (pid IS NULL OR pid > 0)
@@ -135,6 +143,30 @@ class ApplicationRegistry:
                 ON applications(runtime)
                 """
             )
+            
+    def _migrate_process_identity(self) -> None:
+        """Add persistent process identity columns to existing databases."""
+
+        required_columns = {
+            "process_created_at": "REAL",
+            "process_executable": "TEXT",
+            "process_working_directory": "TEXT",
+        }
+
+        with self._connect() as connection:
+            existing_columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(applications)"
+                ).fetchall()
+            }
+
+            for column, column_type in required_columns.items():
+                if column not in existing_columns:
+                    connection.execute(
+                        f"ALTER TABLE applications "
+                        f"ADD COLUMN {column} {column_type}"
+                    )
 
     @staticmethod
     def _row_to_record(row: sqlite3.Row) -> ApplicationRecord:
@@ -155,6 +187,9 @@ class ApplicationRegistry:
                 row["last_started_at"]
             ),
             error_message=row["error_message"],
+            process_created_at=row["process_created_at"],
+            process_executable=row["process_executable"],
+            process_working_directory=row["process_working_directory"],
         )
 
     @staticmethod
@@ -334,6 +369,18 @@ class ApplicationRegistry:
             changes["last_started_at"] = serialize_datetime(
                 changes["last_started_at"]
             )
+            
+        if "process_created_at" in changes:
+            value = changes["process_created_at"]
+
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or value <= 0
+            ):
+                raise ValueError(
+                    "Process creation time must be a positive number."
+                )
 
         changes["updated_at"] = serialize_datetime(utc_now())
 

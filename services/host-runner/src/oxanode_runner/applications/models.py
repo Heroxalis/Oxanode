@@ -15,6 +15,10 @@ class ApplicationRecord:
     entrypoint: str | None = None
     startup_command: str | None = None
     
+    process_created_at: float | None = None
+    process_executable: str | None = None
+    process_working_directory: str | None = None
+    
     port: int | None = None
     pid: int | None = None
     
